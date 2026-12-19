@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Huddle – chat with friends</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#14151c; --panel:#1b1d27; --raised:#242735; --line:#2e3243;
+  --text:#e8eaf2; --muted:#8b90a7; --accent:#8ea2ff; --accent-ink:#0f1226;
+  --good:#5fd6a0; --bad:#ff7a8a;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{font:15px/1.45 "DM Sans",system-ui,sans-serif;background:var(--ink);color:var(--text)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:var(--raised);padding:8px 14px;border-radius:8px}
+button:hover{background:var(--line)}
+button.primary{background:var(--accent);color:var(--accent-ink);font-weight:700}
+button.primary:hover{filter:brightness(1.08)}
+button.danger{background:transparent;color:var(--bad)}
+button.small{padding:4px 10px;font-size:13px}
+input{background:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px 12px;width:100%}
+input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.hidden{display:none!important}
+
+/* auth */
+#auth{min-height:100%;display:grid;place-items:center;padding:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:28px;width:100%;max-width:380px;display:grid;gap:12px}
+.card h1{font-size:26px;letter-spacing:-.5px}
+.card p{color:var(--muted)}
+.err{color:var(--bad);min-height:20px;font-size:14px}
+.link{background:none;padding:0;color:var(--accent);text-align:left}
+
+/* app layout */
+#app{height:100%;display:grid;grid-template-columns:280px 1fr}
+aside{background:var(--panel);border-right:1px solid var(--line);display:grid;grid-template-rows:auto 1fr auto;min-height:0}
+.tabs{display:flex;gap:4px;padding:12px}
+.tabs button{flex:1;background:transparent;color:var(--muted)}
+.tabs button.on{background:var(--raised);color:var(--text)}
+.list{overflow:auto;padding:0 8px 8px}
+.list h3{font-size:13px;color:var(--muted);font-weight:500;padding:12px 8px 6px}
+.row{display:flex;align-items:center;gap:10px;padding:8px;border-radius:8px;cursor:pointer}
+.row:hover,.row.on{background:var(--raised)}
+.row .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.me{display:flex;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid var(--line);background:var(--ink)}
+.me .name{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis}
+.av{width:36px;height:36px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:700;color:#10121c;object-fit:cover;background:var(--accent)}
+.av.big{width:84px;height:84px;font-size:32px}
+main{display:grid;grid-template-rows:auto 1fr auto;min-height:0;min-width:0}
+.head{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.head h2{font-size:17px;flex:1}
+.head input{max-width:200px}
+.msgs{overflow:auto;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.msg{display:flex;gap:12px}
+.msg b{margin-right:8px}
+.msg time{color:var(--muted);font-size:12px}
+.msg .t{white-space:pre-wrap;overflow-wrap:anywhere}
+.compose{padding:12px 18px 18px;display:flex;gap:8px}
+.empty{margin:auto;color:var(--muted);text-align:center;max-width:320px}
+.panel{padding:20px;overflow:auto}
+.panel .card{max-width:480px;margin-bottom:18px}
+.req{display:flex;align-items:center;gap:10px;padding:6px 0}
+.req .name{flex:1}
+.back{display:none}
+
+/* modal */
+#modal{position:fixed;inset:0;background:#000a;display:grid;place-items:center;padding:20px;z-index:5}
+#modal .card{max-width:420px;max-height:90vh;overflow:auto}
+.pfrow{display:flex;gap:16px;align-items:center}
+label{font-size:13px;color:var(--muted)}
+
+.chips{display:flex;gap:6px;padding:8px 18px;border-bottom:1px solid var(--line);overflow-x:auto}
+.chip{white-space:nowrap;background:transparent;color:var(--muted);padding:5px 12px;border-radius:999px}
+.chip.on{background:var(--raised);color:var(--text)}
+.msg .body{flex:1;min-width:0}
+.pic{display:block;max-width:min(360px,100%);max-height:320px;border-radius:10px;margin-top:6px;cursor:zoom-in}
+.msg .x{visibility:hidden;align-self:flex-start}
+.msg:hover .x{visibility:visible}
+@media(hover:none){.msg .x{visibility:visible}}
+.gifgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;max-height:45vh;overflow:auto}
+.gifgrid img{width:100%;border-radius:8px;cursor:pointer}
+.badge{font-size:11px;padding:1px 8px;border-radius:999px;background:var(--raised);color:var(--accent)}
+.compose button:disabled,.compose input:disabled{opacity:.5;cursor:not-allowed}
+#callUI{position:fixed;inset:0;background:#0b0c12;z-index:9;display:grid;place-items:center;padding:20px}
+.callbox{position:relative;width:100%;height:100%;display:grid;place-items:center}
+.callbox .who{display:grid;justify-items:center;gap:8px;text-align:center}
+.callbox #rv{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:1}
+.callbox #lv{position:absolute;right:16px;bottom:90px;width:150px;max-height:210px;border-radius:10px;background:#000;object-fit:cover;z-index:2}
+.callbox .ctrls{position:absolute;bottom:20px;left:0;right:0;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;z-index:3}
+.vbox{width:100%;height:100%;display:grid;grid-template-rows:auto 1fr auto}
+.vgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));grid-auto-rows:minmax(150px,1fr);gap:10px;padding:10px;overflow:auto}
+.vtile{position:relative;background:var(--raised);border-radius:12px;display:grid;place-items:center;overflow:hidden;min-height:150px}
+.vtile video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.vtile .nm{position:absolute;left:10px;bottom:8px;z-index:2;background:#0009;padding:2px 8px;border-radius:6px;font-size:13px}
+.vctrls{display:flex;gap:10px;justify-content:center;padding:12px;flex-wrap:wrap}
+.avwrap{position:relative;flex:none;display:grid}
+.dot{position:absolute;right:-1px;bottom:-1px;width:12px;height:12px;border-radius:50%;background:var(--muted);border:2px solid var(--panel)}
+.dot.on{background:var(--good)}
+.typing{padding:0 18px;height:18px;font-size:13px;color:var(--muted)}
+.pill{font-size:11px;padding:1px 8px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-weight:700}
+@media(max-width:700px){
+  #app{grid-template-columns:1fr}
+  #app.chat aside{display:none}
+  #app:not(.chat) main{display:none}
+  .back{display:inline-block}
+}
+@media(prefers-reduced-motion:no-preference){button{transition:background .12s}}
+</style>
+</head>
+<body>
+
+<!-- ============ AUTH ============ -->
+<div id="auth" class="hidden">
+  <div class="card">
+    <h1 id="authTitle">Welcome back</h1>
+    <p id="authSub">Log in to see your friends and groups.</p>
+    <input id="aUser" placeholder="Username" autocomplete="username">
+    <input id="aPass" type="password" placeholder="Password (6+ characters)" autocomplete="current-password">
+    <p id="aNote" class="hidden" style="font-size:13px">No email needed. Remember your password: without an email it cannot be reset.</p>
+    <div class="err" id="aErr"></div>
+    <button class="primary" id="aGo">Log in</button>
+    <button class="link" id="aSwap">New here? Create an account</button>
+  </div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="app" class="hidden">
+  <aside>
+    <div class="tabs">
+      <button id="tabFriends" class="on">Friends</button>
+      <button id="tabGroups">Groups</button>
+    </div>
+    <div class="list" id="sideList"></div>
+    <div class="me">
+      <div id="meAv"></div>
+      <div class="name" id="meName"></div>
+      <button class="small" id="btnSettings">Settings</button>
+    </div>
+  </aside>
+  <main id="main"></main>
+</div>
+
+<div id="modal" class="hidden"></div>
+<div id="callUI" class="hidden"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+/* ======================================================
+   1) PASTE YOUR FIREBASE CONFIG HERE (see setup steps)
+   ====================================================== */
+const firebaseConfig = {
+  apiKey: "AIzaSyCVSHHUu0zRUTxa2sFuujxMEdHozFu43hg",
+  authDomain: "huddle-7a2bf.firebaseapp.com",
+  projectId: "huddle-7a2bf",
+  appId: "1:742664877201:web:8552e7b70a200bf6fefb30"
+};
+
+/* Optional: free GIPHY API key for GIF search (developers.giphy.com). Leave "" to disable GIF search. */
+/* Relay (TURN) so calls work between different Wi-Fi networks. Free signup at metered.ca (Open Relay).
+   Fill in TURN_APP (the part before .metered.live) and TURN_KEY (your API key). Leave "" to disable. */
+const TURN_APP = "", TURN_KEY = "";
+const TURN_EXTRA = []; // optional: paste a ready-made list like [{urls:"turn:...", username:"...", credential:"..."}]
+const GIPHY_KEY = "15fmovTu7avYonqb7srooDeK563QJMx5";
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth(), db = firebase.firestore();
+db.settings({experimentalAutoDetectLongPolling: true, merge: true}); // helps on networks/browsers that block the default connection
+const TS = firebase.firestore.FieldValue.serverTimestamp;
+const $ = s => document.querySelector(s);
+
+/* ---------- helpers ---------- */
+function el(tag, props = {}, ...kids){
+  const e = document.createElement(tag);
+  for(const k in props){
+    if(k === 'class') e.className = props[k];
+    else if(k.startsWith('on')) e.addEventListener(k.slice(2), props[k]);
+    else e[k] = props[k];
+  }
+  kids.flat().forEach(c => e.append(c));
+  return e;
+}
+const COLORS = ['#8ea2ff','#5fd6a0','#ffb86b','#ff8fb1','#7fd4ff','#d4a5ff','#f2e06b'];
+function colorFor(s){ let h = 0; for(const c of s) h = (h*31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; }
+function avatar(u, big){
+  const cls = 'av' + (big ? ' big' : '');
+  if(u && u.photo) return el('img', {class: cls, src: u.photo, alt: ''});
+  const n = (u && u.username) || '?';
+  const d = el('div', {class: cls}, n[0].toUpperCase());
+  d.style.background = colorFor(n);
+  return d;
+}
+const userCache = {};
+async function getUser(uid){
+  if(userCache[uid]) return userCache[uid];
+  const s = await db.doc('users/' + uid).get();
+  userCache[uid] = s.exists ? {uid, ...s.data()} : {uid, username: 'unknown'};
+  return userCache[uid];
+}
+const pairId = (a, b) => [a, b].sort().join('_');
+const validName = n => /^[a-z0-9_.]{3,20}$/.test(n);
+
+/* ---------- state ---------- */
+let profileTimer = null, me = null, meUnsub = null, friendUnsub = null, groupUnsub = null, msgUnsub = null;
+let friendships = [], groups = [];
+let tab = 'friends', current = null; // current = {type:'dm'|'group'|'add', id}
+
+/* ---------- auth screen ---------- */
+let signupMode = false;
+function setMode(s){
+  signupMode = s;
+  $('#authTitle').textContent = s ? 'Create your account' : 'Welcome back';
+  $('#authSub').textContent = s ? 'Friends find you by your username.' : 'Log in to see your friends and groups.';
+  $('#aNote').classList.toggle('hidden', !s);
+  $('#aUser').placeholder = s ? 'Pick a username (letters, numbers, _ .)' : 'Username';
+  $('#aGo').textContent = s ? 'Create account' : 'Log in';
+  $('#aSwap').textContent = s ? 'Already have an account? Log in' : 'New here? Create an account';
+  $('#aErr').textContent = '';
+}
+$('#aSwap').onclick = () => setMode(!signupMode);
+$('#aGo').onclick = async () => {
+  const pass = $('#aPass').value;
+  const uname = $('#aUser').value.trim().toLowerCase().replace(/^@/, '');
+  $('#aErr').textContent = '';
+  try{
+    if(!validName(uname)) throw new Error('Username must be 3–20 characters: letters, numbers, _ or .');
+    if(!signupMode){
+      const s = await db.doc('usernames/' + uname).get();
+      if(!s.exists || !s.data().login) throw {code: 'auth/invalid-credential'};
+      await auth.signInWithEmailAndPassword(s.data().login, pass);
+      return;
+    }
+    // Behind the scenes Firebase wants an email-shaped login. It is made up and never used to contact anyone.
+    const login = 'u' + crypto.randomUUID().replace(/-/g, '').slice(0, 16) + '@huddle.user';
+    const taken = await db.doc('usernames/' + uname).get();
+    if(taken.exists) throw new Error('That username is taken.');
+    const cred = await auth.createUserWithEmailAndPassword(login, pass);
+    try{ await setUsername(cred.user.uid, uname, null, login); }
+    catch(e){ await cred.user.delete(); throw e; }
+  }catch(e){ $('#aErr').textContent = niceErr(e); }
+};
+['#aUser','#aPass'].forEach(s => $(s).addEventListener('keydown', e => { if(e.key === 'Enter') $('#aGo').click(); }));
+function niceErr(e){
+  const m = {
+            'auth/weak-password':'Use a password with at least 6 characters.',
+    'auth/invalid-credential':'Username or password is incorrect.',
+    'auth/user-not-found':'Username or password is incorrect.',
+    'auth/wrong-password':'Username or password is incorrect.'
+  };
+  m['auth/operation-not-allowed'] = 'Email/Password sign-in is not switched on in Firebase (Authentication → Sign-in method).';
+  m['auth/invalid-api-key'] = 'The apiKey in index.html is wrong. Copy it again from Firebase project settings.';
+  m['auth/api-key-not-valid.-please-pass-a-valid-api-key.'] = m['auth/invalid-api-key'];
+  m['auth/network-request-failed'] = 'No connection to Firebase. Check your internet.';
+  m['permission-denied'] = 'Firestore rules are not published yet (Firestore Database → Rules → Publish).';
+  m['failed-precondition'] = 'The Firestore database has not been created yet (Firestore Database → Create database).';
+  m['unavailable'] = 'Cannot reach Firestore. Check that the database was created.';
+  return m[e.code] || e.message;
+}
+
+/* ---------- username (unique, changeable) ---------- */
+async function setUsername(uid, name, old, login){
+  if(!validName(name)) throw new Error('Username must be 3–20 characters: letters, numbers, _ or .');
+  await db.runTransaction(async tx => {
+    const ref = db.doc('usernames/' + name);
+    const snap = await tx.get(ref);
+    const oldSnap = old ? await tx.get(db.doc('usernames/' + old)) : null;
+    if(snap.exists && snap.data().uid !== uid) throw new Error('That username is taken.');
+    const lg = login || (oldSnap && oldSnap.exists ? oldSnap.data().login : null);
+    tx.set(ref, {uid, login: lg});
+    if(old && old !== name) tx.delete(db.doc('usernames/' + old));
+    tx.set(db.doc('users/' + uid), {username: name, ...(old ? {} : {photo: '', createdAt: TS()})}, {merge: true});
+  });
+  delete userCache[uid];
+}
+
+/* ---------- session ---------- */
+auth.onAuthStateChanged(user => {
+  [meUnsub, friendUnsub, groupUnsub, msgUnsub, chanUnsub, callUnsub, typUnsub].forEach(u => u && u());
+  meUnsub = friendUnsub = groupUnsub = msgUnsub = chanUnsub = callUnsub = typUnsub = null;
+  clearInterval(presenceTimer); Object.keys(userWatch).forEach(k => { userWatch[k](); delete userWatch[k]; });
+  if(call) endLocal(0); if(vc) leaveVoice(); stopRing();
+  me = null; current = null; clearTimeout(profileTimer);
+  if(!user){
+    $('#app').classList.add('hidden'); $('#auth').classList.remove('hidden'); setMode(false); return;
+  }
+  const giveUp = msg => { auth.signOut().then(() => { $('#aErr').textContent = msg; }); };
+  clearTimeout(profileTimer);
+  profileTimer = setTimeout(() => { if(!me) giveUp('Your profile could not be loaded. Check that the Firestore rules are published, then try again.'); }, 10000);
+  meUnsub = db.doc('users/' + user.uid).onSnapshot(s => {
+    if(!s.exists) return; // profile is still being created
+    clearTimeout(profileTimer);
+    const first = !me;
+    me = {uid: user.uid, ...s.data()}; userCache[me.uid] = me;
+    $('#auth').classList.add('hidden'); $('#app').classList.remove('hidden');
+    $('#meAv').replaceChildren(avatar(me)); $('#meName').textContent = me.username;
+    if(first){ listen(); watchCalls(); startPresence(); render(); }
+  }, e => giveUp(niceErr(e)));
+});
+
+function listen(){
+  friendUnsub = db.collection('friendships').where('members', 'array-contains', me.uid).onSnapshot(async s => {
+    friendships = s.docs.map(d => ({id: d.id, ...d.data()}));
+    await Promise.all(friendships.map(f => getUser(f.members.find(m => m !== me.uid))));
+    watchFriends(); renderSide(); if(current && current.type === 'add') renderMain();
+  });
+  groupUnsub = db.collection('groups').where('members', 'array-contains', me.uid).onSnapshot(async s => {
+    groups = s.docs.map(d => ({id: d.id, ...d.data()}));
+    if(current && current.type === 'group' && !groups.find(g => g.id === current.id)){ current = null; renderMain(); }
+    renderSide(); if(current && current.type === 'group') renderGroupHead();
+  });
+}
+
+/* ---------- sidebar ---------- */
+$('#tabFriends').onclick = () => { tab = 'friends'; renderSide(); };
+$('#tabGroups').onclick = () => { tab = 'groups'; renderSide(); };
+$('#btnSettings').onclick = openSettings;
+
+function other(f){ return userCache[f.members.find(m => m !== me.uid)] || {username: '…'}; }
+
+function renderSide(){
+  const cur = current && (friendships.find(f => f.id === current.id) || groups.find(g => g.id === current.id));
+  if(cur) markRead(cur);
+  const unF = friendships.filter(isUnread).length, unG = groups.filter(isUnread).length;
+  document.title = (unF + unG ? '(' + (unF + unG) + ') ' : '') + 'Huddle – chat with friends';
+  $('#tabFriends').textContent = 'Friends' + (unF ? ' •' : ''); $('#tabGroups').textContent = 'Groups' + (unG ? ' •' : '');
+  updateDmStatus();
+  $('#tabFriends').classList.toggle('on', tab === 'friends');
+  $('#tabGroups').classList.toggle('on', tab === 'groups');
+  const box = $('#sideList'); box.replaceChildren();
+  if(tab === 'friends'){
+    const incoming = friendships.filter(f => f.status === 'pending' && f.requester !== me.uid).length;
+    box.append(el('div', {class: 'row' + (current && current.type === 'add' ? ' on' : ''), onclick: () => open({type: 'add'})},
+      el('div', {class: 'name'}, 'Add friend' + (incoming ? ` (${incoming} request${incoming > 1 ? 's' : ''})` : ''))));
+    box.append(el('h3', {}, 'Friends'));
+    const ok = friendships.filter(f => f.status === 'accepted');
+    if(!ok.length) box.append(el('div', {class: 'row'}, el('div', {class: 'name', style: 'color:var(--muted)'}, 'No friends yet')));
+    ok.forEach(f => {
+      const u = other(f);
+      box.append(el('div', {class: 'row' + (current && current.id === f.id ? ' on' : ''), onclick: () => open({type: 'dm', id: f.id})},
+        avatarDot(u), el('div', {class: 'name'}, u.username), pill(f)));
+    });
+  } else {
+    box.append(el('div', {class: 'row', onclick: newGroup}, el('div', {class: 'name'}, 'Create a group')));
+    box.append(el('h3', {}, 'Your groups'));
+    if(!groups.length) box.append(el('div', {class: 'row'}, el('div', {class: 'name', style: 'color:var(--muted)'}, 'No groups yet')));
+    groups.forEach(g => {
+      box.append(el('div', {class: 'row' + (current && current.id === g.id ? ' on' : ''), onclick: () => open({type: 'group', id: g.id})},
+        avatar({username: g.name}), el('div', {class: 'name'}, g.name), pill(g)));
+    });
+  }
+}
+
+function open(c){
+  current = c;
+  if(c.type === 'group') tab = 'groups'; else tab = 'friends';
+  $('#app').classList.add('chat');
+  renderSide(); renderMain();
+}
+
+/* ---------- main area ---------- */
+function render(){ renderSide(); renderMain(); }
+function renderMain(){
+  if(msgUnsub){ msgUnsub(); msgUnsub = null; }
+  if(chanUnsub){ chanUnsub(); chanUnsub = null; }
+  if(typUnsub){ typUnsub(); typUnsub = null; }
+  channels = []; subPath = null;
+  const m = $('#main'); m.replaceChildren();
+  $('#app').classList.toggle('chat', !!current);
+  if(!current){
+    m.style.display = 'grid';
+    m.append(el('div', {class: 'empty'}, 'Pick a friend or group on the left, or add a friend by their username.'));
+    return;
+  }
+  m.style.display = '';
+  if(current.type === 'add') return renderAdd(m);
+  renderChat(m);
+}
+
+function backBtn(){ return el('button', {class: 'small back', onclick: () => { current = null; renderSide(); renderMain(); }}, 'Back'); }
+
+/* ---------- add friend ---------- */
+function renderAdd(m){
+  m.style.gridTemplateRows = 'auto 1fr';
+  m.append(el('div', {class: 'head'}, backBtn(), el('h2', {}, 'Friends')));
+  const err = el('div', {class: 'err'});
+  const inp = el('input', {placeholder: 'Their username'});
+  const send = async () => {
+    err.style.color = 'var(--bad)'; err.textContent = '';
+    try{
+      const n = inp.value.trim().toLowerCase().replace(/^@/, '');
+      if(!n) return;
+      const s = await db.doc('usernames/' + n).get();
+      if(!s.exists) throw new Error('No one has the username "' + n + '".');
+      const uid = s.data().uid;
+      if(uid === me.uid) throw new Error('That is you.');
+      const id = pairId(me.uid, uid);
+      const ex = friendships.find(f => f.id === id);
+      if(ex) throw new Error(ex.status === 'accepted' ? 'You are already friends.' : 'A request is already waiting.');
+      await db.doc('friendships/' + id).set({members: [me.uid, uid], requester: me.uid, status: 'pending', createdAt: TS()});
+      inp.value = ''; err.style.color = 'var(--good)'; err.textContent = 'Request sent to ' + n + '.';
+    }catch(e){ err.textContent = e.message; }
+  };
+  inp.addEventListener('keydown', e => { if(e.key === 'Enter') send(); });
+  const add = el('div', {class: 'card'}, el('h1', {style: 'font-size:20px'}, 'Add a friend'),
+    el('p', {}, 'Type their exact username.'), inp, err, el('button', {class: 'primary', onclick: send}, 'Send request'));
+
+  const incoming = friendships.filter(f => f.status === 'pending' && f.requester !== me.uid);
+  const outgoing = friendships.filter(f => f.status === 'pending' && f.requester === me.uid);
+  const reqCard = el('div', {class: 'card'}, el('h1', {style: 'font-size:20px'}, 'Requests'));
+  if(!incoming.length && !outgoing.length) reqCard.append(el('p', {}, 'No pending requests.'));
+  incoming.forEach(f => {
+    const u = other(f);
+    reqCard.append(el('div', {class: 'req'}, avatar(u), el('div', {class: 'name'}, u.username),
+      el('button', {class: 'small primary', onclick: () => db.doc('friendships/' + f.id).update({status: 'accepted'})}, 'Accept'),
+      el('button', {class: 'small danger', onclick: () => db.doc('friendships/' + f.id).delete()}, 'Decline')));
+  });
+  outgoing.forEach(f => {
+    const u = other(f);
+    reqCard.append(el('div', {class: 'req'}, avatar(u), el('div', {class: 'name'}, u.username + ' (waiting)'),
+      el('button', {class: 'small danger', onclick: () => db.doc('friendships/' + f.id).delete()}, 'Cancel')));
+  });
+  m.append(el('div', {class: 'panel'}, add, reqCard));
+}
+
+/* ---------- online status + unread badges ---------- */
+let presenceTimer = null;
+const userWatch = {};
+const isOnline = u => !!(u && u.lastSeen && Date.now() - u.lastSeen.toMillis() < 75000);
+const seenText = d => d.toDateString() === new Date().toDateString()
+  ? d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})
+  : d.toLocaleDateString([], {day: 'numeric', month: 'short'});
+function avatarDot(u){ return el('div', {class: 'avwrap'}, avatar(u), el('span', {class: 'dot' + (isOnline(u) ? ' on' : '')})); }
+const beat = () => { if(me && document.visibilityState === 'visible') db.doc('users/' + me.uid).update({lastSeen: TS()}).catch(() => {}); };
+document.addEventListener('visibilitychange', beat);
+function startPresence(){ clearInterval(presenceTimer); beat(); presenceTimer = setInterval(() => { beat(); if(me) renderSide(); }, 30000); }
+function watchFriends(){
+  friendships.filter(f => f.status === 'accepted').forEach(f => {
+    const uid = f.members.find(m => m !== me.uid);
+    if(userWatch[uid]) return;
+    userWatch[uid] = db.doc('users/' + uid).onSnapshot(s => { if(s.exists){ userCache[uid] = {uid, ...s.data()}; renderSide(); } }, () => {});
+  });
+}
+function updateDmStatus(){
+  const e = $('#dmStatus'); if(!e || !current || current.type !== 'dm') return;
+  const f = friendships.find(x => x.id === current.id); if(!f) return;
+  const u = other(f), on = isOnline(u);
+  e.textContent = on ? 'Online' : u.lastSeen ? 'Last seen ' + seenText(u.lastSeen.toDate()) : 'Offline';
+  e.style.color = on ? 'var(--good)' : '';
+}
+const readKey = k => 'huddleRead:' + me.uid + ':' + k;
+const getRead = k => { try{ return +localStorage.getItem(readKey(k)) || 0; }catch(e){ return 0; } };
+const lastMs = x => x.lastMsg && x.lastMsg.at ? x.lastMsg.at.toMillis() : 0;
+const isUnread = x => !!x.lastMsg && x.lastMsg.uid !== me.uid && lastMs(x) > getRead(x.id) && !(current && current.id === x.id);
+const markRead = x => { try{ localStorage.setItem(readKey(x.id), String(lastMs(x))); }catch(e){} };
+const pill = x => isUnread(x) ? el('span', {class: 'pill'}, 'new') : '';
+
+/* ---------- chat (DM or group channel) ---------- */
+let typUnsub = null, chanUnsub = null, channels = [], subPath = null, lockHook = () => {}, subHook = () => {};
+const AF = firebase.firestore.FieldValue;
+const curGroup = () => current && current.type === 'group' ? groups.find(x => x.id === current.id) : null;
+const isAdminOf = g => !!g && (g.owner === me.uid || (g.admins || []).includes(me.uid));
+const msgPath = () => current.type === 'group'
+  ? 'groups/' + current.id + '/channels/' + current.channel + '/messages'
+  : 'friendships/' + current.id + '/messages';
+
+function renderChat(m){
+  const isGroup = current.type === 'group';
+  m.style.gridTemplateRows = isGroup ? 'auto auto 1fr auto' : 'auto 1fr auto';
+  const head = el('div', {class: 'head', id: 'chatHead'});
+  const list = el('div', {class: 'msgs'});
+  const inp = el('input', {placeholder: 'Write a message'});
+  const file = el('input', {type: 'file', accept: 'image/*', class: 'hidden'});
+  const bImg = el('button', {onclick: () => file.click()}, 'Image');
+  const bGif = el('button', {onclick: () => openGifPicker(url => post({gif: url}))}, 'GIF');
+  const bSend = el('button', {class: 'primary', onclick: () => post()}, 'Send');
+  const post = async (extra = {}) => {
+    if(isGroup && !current.channel) return;
+    const text = inp.value.trim();
+    if(!text && !extra.image && !extra.gif) return;
+    const data = {uid: me.uid, createdAt: TS(), ...extra};
+    if(text) data.text = text.slice(0, 2000);
+    inp.value = '';
+    try{
+      await db.collection(msgPath()).add(data);
+      db.doc(isGroup ? 'groups/' + current.id : 'friendships/' + current.id).update({lastMsg: {uid: me.uid, at: TS()}}).catch(() => {});
+      db.doc('typing/' + typeKey() + '_' + me.uid).delete().catch(() => {});
+    }
+    catch(e){ inp.value = text; alert('Message not sent: ' + (e.code === 'permission-denied' ? 'you are not allowed to write here.' : e.message)); }
+  };
+  inp.addEventListener('keydown', e => { if(e.key === 'Enter') post(); });
+  file.onchange = async () => {
+    const f = file.files[0]; file.value = ''; if(!f) return;
+    try{ post({image: await shrinkImage(f, 800)}); }catch(e){ alert(e.message); }
+  };
+  lockHook = () => {
+    const c = channels.find(x => x.id === current.channel);
+    const locked = isGroup && c && c.adminOnly && !isAdminOf(curGroup());
+    [inp, bImg, bGif, bSend].forEach(b => b.disabled = !!locked);
+    inp.placeholder = locked ? 'Only the owner and admins can write in this channel' : 'Write a message';
+  };
+  m.append(head);
+  if(isGroup) m.append(el('div', {class: 'chips', id: 'chipRow'}));
+  const tline = el('div', {class: 'typing'});
+  const typeKey = () => isGroup ? current.id + '_' + current.channel : current.id;
+  let lastTyped = 0;
+  inp.addEventListener('input', () => {
+    if(Date.now() - lastTyped < 2500 || (isGroup && !current.channel)) return;
+    lastTyped = Date.now();
+    db.doc('typing/' + typeKey() + '_' + me.uid).set({chat: typeKey(), uid: me.uid, at: TS()}).catch(() => {});
+  });
+  m.append(list, el('div', {}, tline, el('div', {class: 'compose'}, bImg, bGif, inp, bSend, file)));
+
+  const subscribe = () => {
+    if(msgUnsub){ msgUnsub(); msgUnsub = null; }
+    if(isGroup && !current.channel){ list.replaceChildren(el('div', {class: 'empty'}, 'No channels yet.')); return; }
+    const key = subPath = msgPath();
+    if(typUnsub) typUnsub();
+    const tk = typeKey(), who = {};
+    const paint = () => {
+      const now = Date.now();
+      const names = Object.keys(who).filter(u => now - who[u] < 6000).map(u => (userCache[u] || {}).username).filter(Boolean);
+      tline.textContent = names.length ? names.join(', ') + (names.length > 1 ? ' are typing…' : ' is typing…') : '';
+    };
+    const tu = db.collection('typing').where('chat', '==', tk).onSnapshot(s => s.docChanges().forEach(async ch => {
+      const x = ch.doc.data();
+      if(ch.type === 'removed'){ delete who[x.uid]; return paint(); }
+      if(x.uid === me.uid || (x.at && Date.now() - x.at.toMillis() > 8000)) return;
+      await getUser(x.uid); who[x.uid] = Date.now(); paint();
+    }), () => {});
+    const iv = setInterval(paint, 2000);
+    typUnsub = () => { tu(); clearInterval(iv); };
+    msgUnsub = db.collection(key).orderBy('createdAt', 'desc').limit(100).onSnapshot(async s => {
+      if(subPath !== key) return;
+      const docs = s.docs.map(d => ({ref: d.ref, ...d.data()})).reverse();
+      await Promise.all(docs.map(d => getUser(d.uid)));
+      if(subPath !== key) return;
+      const stick = list.scrollTop + list.clientHeight >= list.scrollHeight - 80;
+      list.replaceChildren();
+      if(!docs.length) list.append(el('div', {class: 'empty'}, 'No messages yet. Say hi.'));
+      const admin = isGroup && isAdminOf(curGroup());
+      docs.forEach(d => {
+        const u = userCache[d.uid] || {username: 'unknown'};
+        const when = d.createdAt ? d.createdAt.toDate().toLocaleString([], {hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short'}) : 'sending…';
+        const body = el('div', {class: 'body'}, el('div', {}, el('b', {}, u.username), el('time', {}, when)));
+        if(d.text) body.append(el('div', {class: 't'}, d.text));
+        if(d.image && d.image.startsWith('data:image/')) body.append(el('img', {class: 'pic', src: d.image, alt: 'image', onclick: () => viewImage(d.image)}));
+        if(d.gif && d.gif.startsWith('https://')) body.append(el('img', {class: 'pic', src: d.gif, alt: 'gif', loading: 'lazy', onclick: () => viewImage(d.gif)}));
+        const row = el('div', {class: 'msg'}, avatar(u), body);
+        if(d.uid === me.uid || admin) row.append(el('button', {class: 'small danger x', title: 'Delete message', onclick: () => confirm('Delete this message?') && d.ref.delete()}, '×'));
+        list.append(row);
+      });
+      if(stick || s.metadata.hasPendingWrites) list.scrollTop = list.scrollHeight;
+    }, e => list.replaceChildren(el('div', {class: 'empty'}, 'Could not load messages: ' + e.message)));
+  };
+  subHook = subscribe;
+
+  if(!isGroup){
+    const f = friendships.find(x => x.id === current.id); const u = f ? other(f) : {username: '?'};
+    head.append(backBtn(), avatarDot(u), el('h2', {}, u.username), el('span', {id: 'dmStatus', class: 'badge'}),
+      el('button', {class: 'small', onclick: () => startCall(u, f && f.id, false)}, 'Call'),
+      el('button', {class: 'small', onclick: () => startCall(u, f && f.id, true)}, 'Video'),
+      el('button', {class: 'small danger', onclick: async () => {
+        if(confirm('Remove ' + u.username + ' from your friends?')){ await db.doc('friendships/' + current.id).delete(); current = null; renderSide(); renderMain(); }
+      }}, 'Unfriend'));
+    subscribe(); updateDmStatus();
+    return;
+  }
+  renderGroupHead();
+  chanUnsub = db.collection('groups/' + current.id + '/channels').orderBy('createdAt').onSnapshot(s => {
+    channels = s.docs.map(d => ({id: d.id, ...d.data()}));
+    const g = curGroup();
+    if(!channels.length && g && g.owner === me.uid && !s.metadata.fromCache)
+      db.collection('groups/' + g.id + '/channels').add({name: 'general', adminOnly: false, createdAt: TS()});
+    const had = current.channel;
+    if(!channels.find(c => c.id === current.channel)) current.channel = channels.length ? channels[0].id : null;
+    renderChips(); lockHook();
+    if(current.channel !== had || subPath === null) subscribe();
+  }, e => list.replaceChildren(el('div', {class: 'empty'}, 'Could not load channels: ' + e.message)));
+}
+
+function renderChips(){
+  const row = $('#chipRow'); if(!row || !current) return;
+  row.replaceChildren();
+  channels.forEach(c => row.append(el('button', {class: 'chip' + (c.id === current.channel ? ' on' : ''),
+    onclick: () => { current.channel = c.id; renderChips(); lockHook(); subHook(); }}, (c.adminOnly ? '🔒 ' : '# ') + c.name)));
+  if(isAdminOf(curGroup())){
+    if(current.channel) row.append(el('button', {class: 'chip', onclick: () => channelDialog(channels.find(c => c.id === current.channel))}, 'Edit channel'));
+    row.append(el('button', {class: 'chip', onclick: () => channelDialog(null)}, '+ New channel'));
+  }
+}
+
+function renderGroupHead(){
+  const head = $('#chatHead'); const g = curGroup(); if(!head || !g) return;
+  const owner = g.owner === me.uid;
+  head.replaceChildren(backBtn(), avatar({username: g.name}), el('h2', {}, g.name + ' · ' + g.members.length));
+  if(isAdminOf(g)){
+    const inp = el('input', {placeholder: 'Add by username'});
+    const add = async () => {
+      const n = inp.value.trim().toLowerCase().replace(/^@/, ''); if(!n) return;
+      const s = await db.doc('usernames/' + n).get();
+      if(!s.exists) return alert('No one has the username "' + n + '".');
+      await db.doc('groups/' + g.id).update({members: AF.arrayUnion(s.data().uid)});
+      inp.value = '';
+    };
+    inp.addEventListener('keydown', e => { if(e.key === 'Enter') add(); });
+    head.append(inp, el('button', {class: 'small', onclick: add}, 'Add'));
+  }
+  head.append(el('button', {class: 'small', onclick: () => joinVoice(g)}, 'Voice'));
+  head.append(el('button', {class: 'small', onclick: () => showMembers(g)}, 'Members'));
+  head.append(owner
+    ? el('button', {class: 'small danger', onclick: async () => {
+        if(confirm('Delete "' + g.name + '" for everyone?')) await db.doc('groups/' + g.id).delete();
+      }}, 'Delete group')
+    : el('button', {class: 'small danger', onclick: async () => {
+        if(confirm('Leave "' + g.name + '"?')) await db.doc('groups/' + g.id).update({members: AF.arrayRemove(me.uid), admins: AF.arrayRemove(me.uid)});
+      }}, 'Leave'));
+  renderChips(); lockHook();
+}
+
+async function showMembers(g){
+  const md = $('#modal'); md.classList.remove('hidden');
+  const owner = g.owner === me.uid;
+  const us = await Promise.all(g.members.map(getUser));
+  const card = el('div', {class: 'card'}, el('h1', {style: 'font-size:20px'}, 'Members'));
+  us.forEach(u => {
+    const role = u.uid === g.owner ? 'Owner' : (g.admins || []).includes(u.uid) ? 'Admin' : 'Member';
+    const row = el('div', {class: 'req'}, avatar(u), el('div', {class: 'name'}, u.username), el('span', {class: 'badge'}, role));
+    if(owner && u.uid !== me.uid){
+      const act = async patch => {
+        await db.doc('groups/' + g.id).update(patch);
+        const f = await db.doc('groups/' + g.id).get(); showMembers({id: g.id, ...f.data()});
+      };
+      row.append(
+        el('button', {class: 'small', onclick: () => act({admins: role === 'Admin' ? AF.arrayRemove(u.uid) : AF.arrayUnion(u.uid)})}, role === 'Admin' ? 'Remove admin' : 'Make admin'),
+        el('button', {class: 'small danger', onclick: () => confirm('Remove ' + u.username + ' from the group?') && act({members: AF.arrayRemove(u.uid), admins: AF.arrayRemove(u.uid)})}, 'Kick'));
+    }
+    card.append(row);
+  });
+  card.append(el('button', {onclick: () => md.classList.add('hidden')}, 'Close'));
+  md.replaceChildren(card);
+}
+
+function channelDialog(c){
+  const md = $('#modal'); md.classList.remove('hidden'); md.replaceChildren();
+  const base = 'groups/' + current.id + '/channels';
+  const name = el('input', {value: c ? c.name : '', placeholder: 'channel-name', maxLength: 30});
+  const lock = el('input', {type: 'checkbox', checked: !!(c && c.adminOnly), style: 'width:auto'});
+  const err = el('div', {class: 'err'});
+  const save = async () => {
+    const n = name.value.trim().toLowerCase().replace(/\s+/g, '-').slice(0, 30);
+    if(!n){ err.textContent = 'Give the channel a name.'; return; }
+    try{
+      if(c) await db.doc(base + '/' + c.id).update({name: n, adminOnly: lock.checked});
+      else { const r = await db.collection(base).add({name: n, adminOnly: lock.checked, createdAt: TS()}); current.channel = r.id; subHook(); }
+      md.classList.add('hidden');
+    }catch(e){ err.textContent = e.message; }
+  };
+  md.append(el('div', {class: 'card'},
+    el('h1', {style: 'font-size:20px'}, c ? 'Edit channel' : 'New channel'),
+    el('label', {}, 'Name'), name,
+    el('label', {style: 'display:flex;gap:8px;align-items:center'}, lock, 'Only the owner and admins can write here'),
+    err, el('button', {class: 'primary', onclick: save}, 'Save'),
+    c && channels.length > 1 ? el('button', {class: 'danger', onclick: async () => {
+      if(confirm('Delete #' + c.name + '?')){ await db.doc(base + '/' + c.id).delete(); md.classList.add('hidden'); }
+    }}, 'Delete channel') : '',
+    el('button', {onclick: () => md.classList.add('hidden')}, 'Close')));
+}
+
+async function newGroup(){
+  const name = (prompt('Group name?') || '').trim().slice(0, 40);
+  if(!name) return;
+  const ref = await db.collection('groups').add({name, owner: me.uid, members: [me.uid], admins: [], createdAt: TS()});
+  await ref.collection('channels').add({name: 'general', adminOnly: false, createdAt: TS()});
+  open({type: 'group', id: ref.id});
+}
+
+/* ---------- images and GIFs ---------- */
+function viewImage(src){
+  const md = $('#modal'); md.classList.remove('hidden');
+  md.replaceChildren(el('img', {src, alt: '', style: 'max-width:100%;max-height:90vh;border-radius:10px'}));
+}
+function openGifPicker(done){
+  const md = $('#modal'); md.classList.remove('hidden'); md.replaceChildren();
+  const grid = el('div', {class: 'gifgrid'}), q = el('input', {placeholder: 'Search GIFs (Enter)'}), note = el('div', {class: 'err'});
+  const load = async () => {
+    grid.replaceChildren(); note.textContent = '';
+    if(!GIPHY_KEY){ note.textContent = 'GIF search needs a free GIPHY key: put it in GIPHY_KEY near the top of index.html.'; return; }
+    try{
+      const t = q.value.trim();
+      const r = await (await fetch('https://api.giphy.com/v1/gifs/' + (t ? 'search' : 'trending') + '?api_key=' + GIPHY_KEY + '&limit=24&rating=pg-13' + (t ? '&q=' + encodeURIComponent(t) : ''))).json();
+      (r.data || []).forEach(g => { const u = g.images.fixed_height.url;
+        grid.append(el('img', {src: u, alt: g.title || 'gif', loading: 'lazy', onclick: () => { md.classList.add('hidden'); done(u); }})); });
+      if(!(r.data || []).length) note.textContent = 'No GIFs found.';
+    }catch(e){ note.textContent = 'Could not load GIFs. Check the GIPHY key.'; }
+  };
+  q.addEventListener('keydown', e => { if(e.key === 'Enter') load(); });
+  md.append(el('div', {class: 'card'}, el('h1', {style: 'font-size:20px'}, 'Send a GIF'), q, note, grid,
+    el('div', {style: 'font-size:12px;color:var(--muted)'}, 'Powered by GIPHY'),
+    el('button', {onclick: () => md.classList.add('hidden')}, 'Close')));
+  load();
+}
+function shrinkImage(file, max){
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onerror = () => rej(new Error('Could not read the file.'));
+    r.onload = () => {
+      const img = new Image();
+      img.onerror = () => rej(new Error('That file is not an image.'));
+      img.onload = () => {
+        const k = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+        let q = 0.75, d = c.toDataURL('image/jpeg', q);
+        while(d.length > 850000 && q > 0.3){ q -= 0.15; d = c.toDataURL('image/jpeg', q); }
+        d.length > 850000 ? rej(new Error('That image is too big.')) : res(d);
+      };
+      img.src = r.result;
+    };
+    r.readAsDataURL(file);
+  });
+}
+
+/* ---------- calls (WebRTC; Firestore is only used to connect the two people) ---------- */
+const ICE = {iceServers: [{urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302']}]};
+let iceReady = null;
+function loadIce(){
+  if(!iceReady) iceReady = (async () => {
+    try{
+      if(TURN_APP && TURN_KEY){
+        const list = await (await fetch('https://' + TURN_APP + '.metered.live/api/v1/turn/credentials?apiKey=' + TURN_KEY)).json();
+        if(Array.isArray(list)) ICE.iceServers = ICE.iceServers.concat(list);
+      }
+    }catch(e){}
+    ICE.iceServers = ICE.iceServers.concat(TURN_EXTRA);
+  })();
+  return iceReady;
+}
+let callUnsub = null, call = null, ringing = null, ringState = null;
+const setStatus = t => { const e = $('#cstat'); if(e) e.textContent = t; };
+
+function startRing(){
+  stopRing(); let ctx;
+  try{ ctx = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){ ringState = {}; return; }
+  const beep = () => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 660; g.gain.value = 0.08;
+    o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.35); };
+  beep(); ringState = {t: setInterval(beep, 1500), ctx};
+}
+function stopRing(){
+  if(ringState){ clearInterval(ringState.t); ringState.ctx && ringState.ctx.close().catch(() => {}); ringState = null; }
+  ringing = null;
+}
+function hideCallUI(){ const ui = $('#callUI'); ui.classList.add('hidden'); ui.replaceChildren(); }
+
+function watchCalls(){
+  loadIce();
+  callUnsub = db.collection('calls').where('to', '==', me.uid).where('status', '==', 'ringing').onSnapshot(s => {
+    s.docChanges().forEach(ch => {
+      if(ch.type === 'added') incoming({id: ch.doc.id, ...ch.doc.data()});
+      if(ch.type === 'removed' && ringing === ch.doc.id){ stopRing(); if(!call) hideCallUI(); }
+    });
+  }, () => {});
+}
+async function incoming(d){
+  if(Date.now() - (d.createdAt ? d.createdAt.toMillis() : Date.now()) > 45000) return; // old call nobody answered
+  if(call || ringing || vc){ db.doc('calls/' + d.id).update({status: 'declined'}).catch(() => {}); return; }
+  const u = await getUser(d.caller);
+  ringing = d.id; startRing();
+  const ui = $('#callUI'); ui.classList.remove('hidden');
+  ui.replaceChildren(el('div', {class: 'card', style: 'text-align:center;justify-items:center'},
+    avatar(u, true), el('h1', {style: 'font-size:20px'}, u.username + ' is calling…'), el('p', {}, d.video ? 'Video call' : 'Voice call'),
+    el('button', {class: 'primary', onclick: () => { stopRing(); answerCall(d, u); }}, 'Accept'),
+    el('button', {class: 'danger', onclick: () => { stopRing(); hideCallUI(); db.doc('calls/' + d.id).update({status: 'declined'}); }}, 'Decline')));
+}
+
+function callScreen(u, status){
+  const ui = $('#callUI'); ui.classList.remove('hidden');
+  const canShare = navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia;
+  ui.replaceChildren(el('div', {class: 'callbox'},
+    el('div', {class: 'who'}, avatar(u, true), el('h2', {}, u.username), el('div', {id: 'cstat', style: 'color:var(--muted)'}, status)),
+    el('video', {id: 'rv', autoplay: true, playsInline: true}),
+    el('video', {id: 'lv', autoplay: true, muted: true, playsInline: true, style: 'display:none'}),
+    el('div', {class: 'ctrls'},
+      el('button', {onclick: e => { const ts = call.stream.getAudioTracks(), on = ts.some(t => t.enabled);
+        ts.forEach(t => t.enabled = !on); e.target.textContent = on ? 'Unmute' : 'Mute'; }}, 'Mute'),
+      el('button', {onclick: e => toggleCam(e.target)}, 'Camera'),
+      navigator.maxTouchPoints > 0 ? el('button', {onclick: () => flipCam()}, 'Flip camera') : '',
+      canShare ? el('button', {id: 'bShare', onclick: () => toggleShare()}, 'Share screen') : '',
+      el('button', {class: 'primary', style: 'background:var(--bad)', onclick: () => hangUp(true)}, 'Hang up'))));
+}
+function showLocal(track){
+  const lv = $('#lv'); if(!lv) return;
+  if(track && track.readyState === 'live'){ lv.srcObject = new MediaStream([track]); lv.style.display = 'block'; } else lv.style.display = 'none';
+}
+async function getMedia(withVideo){
+  try{ call.stream = await navigator.mediaDevices.getUserMedia({audio: true, video: withVideo}); }
+  catch(e){
+    if(!withVideo) throw e;
+    call.stream = await navigator.mediaDevices.getUserMedia({audio: true}); // no camera? carry on with voice
+  }
+  call.cam = call.stream.getVideoTracks()[0] || null;
+  showLocal(call.cam);
+}
+function makePC(otherUid){
+  const pc = new RTCPeerConnection(ICE), remote = new MediaStream();
+  pc.ontrack = e => { remote.addTrack(e.track); const rv = $('#rv'); if(rv) rv.srcObject = remote; };
+  pc.onicecandidate = e => {
+    if(!e.candidate || !call) return;
+    const c = JSON.stringify(e.candidate);
+    if(call.docReady) db.collection('calls/' + call.id + '/cands').add({from: me.uid, c}); else call.outQ.push(c);
+  };
+  pc.onconnectionstatechange = () => {
+    if(!call) return;
+    const st = pc.connectionState;
+    if(st === 'connected') setStatus('Connected');
+    else if(st === 'disconnected') setStatus('Reconnecting…');
+    else if(st === 'failed'){ setStatus('Connection failed (a network may be blocking calls)'); setTimeout(() => hangUp(true), 2500); }
+  };
+  call.pc = pc;
+  call.unsubs.push(db.collection('calls/' + call.id + '/cands').where('from', '==', otherUid).onSnapshot(s => s.docChanges().forEach(ch => {
+    if(ch.type !== 'added' || !call) return;
+    const cand = JSON.parse(ch.doc.data().c);
+    if(pc.remoteDescription) pc.addIceCandidate(cand).catch(() => {}); else call.pending.push(cand);
+  }), () => {}));
+  return pc;
+}
+const flushCands = () => call.pending.splice(0).forEach(c => call.pc.addIceCandidate(c).catch(() => {}));
+const callFail = e => {
+  const m = e && e.name === 'NotAllowedError' ? 'Allow the microphone (and camera) for this site and try again.'
+    : e && e.name === 'NotFoundError' ? 'No microphone was found.' : 'Call failed: ' + (e && e.message || e);
+  alert(m); hangUp(true);
+};
+
+async function startCall(u, fid, video){
+  if(call || ringing || vc) return alert('You are already in a call.');
+  if(!u.uid || !fid) return;
+  call = {id: db.collection('calls').doc().id, pending: [], outQ: [], unsubs: [], docReady: false};
+  callScreen(u, 'Calling…');
+  try{
+    await loadIce();
+    await getMedia(video);
+    const pc = makePC(u.uid);
+    call.stream.getAudioTracks().forEach(t => pc.addTrack(t, call.stream));
+    call.vsender = pc.addTransceiver(call.cam || 'video', {direction: 'sendrecv'}).sender; // lets camera / screen be added later
+    await pc.setLocalDescription(await pc.createOffer());
+    await db.doc('calls/' + call.id).set({caller: me.uid, to: u.uid, members: [me.uid, u.uid], friendship: fid, video, status: 'ringing',
+      offer: {type: pc.localDescription.type, sdp: pc.localDescription.sdp}, createdAt: TS()});
+    call.docReady = true;
+    call.outQ.splice(0).forEach(c => db.collection('calls/' + call.id + '/cands').add({from: me.uid, c}));
+    call.timer = setTimeout(() => { if(call && !call.answered){ setStatus('No answer'); setTimeout(() => hangUp(true), 1200); } }, 45000);
+    call.unsubs.push(db.doc('calls/' + call.id).onSnapshot(async s => {
+      const d = s.data(); if(!d || !call) return;
+      if(d.answer && !pc.currentRemoteDescription){
+        call.answered = true; clearTimeout(call.timer);
+        await pc.setRemoteDescription(new RTCSessionDescription(d.answer)); flushCands(); setStatus('Connecting…');
+      }
+      if(d.status === 'declined'){ setStatus('Declined'); endLocal(1500); }
+      if(d.status === 'ended') endLocal(0);
+    }));
+  }catch(e){ callFail(e); }
+}
+
+async function answerCall(d, u){
+  call = {id: d.id, pending: [], outQ: [], unsubs: [], docReady: true, answered: true};
+  callScreen(u, 'Connecting…');
+  try{
+    await loadIce();
+    await getMedia(d.video);
+    const pc = makePC(d.caller);
+    await pc.setRemoteDescription(new RTCSessionDescription(d.offer));
+    call.stream.getAudioTracks().forEach(t => pc.addTrack(t, call.stream));
+    const t = pc.getTransceivers().find(x => x.receiver.track.kind === 'video');
+    t.direction = 'sendrecv'; call.vsender = t.sender;
+    if(call.cam) await t.sender.replaceTrack(call.cam);
+    await pc.setLocalDescription(await pc.createAnswer());
+    flushCands();
+    await db.doc('calls/' + d.id).update({answer: {type: pc.localDescription.type, sdp: pc.localDescription.sdp}, status: 'active'});
+    call.unsubs.push(db.doc('calls/' + d.id).onSnapshot(s => {
+      const x = s.data(); if(call && x && x.status === 'ended') endLocal(0);
+    }));
+  }catch(e){ callFail(e); }
+}
+
+async function toggleCam(btn){
+  if(!call) return;
+  try{
+    if(call.cam && call.cam.readyState === 'live'){
+      call.cam.enabled = !call.cam.enabled; btn.textContent = call.cam.enabled ? 'Camera' : 'Camera on'; return;
+    }
+    const s = await navigator.mediaDevices.getUserMedia({video: true});
+    call.cam = s.getVideoTracks()[0];
+    if(!call.screen){ await call.vsender.replaceTrack(call.cam); showLocal(call.cam); }
+    btn.textContent = 'Camera';
+  }catch(e){ alert('Could not turn on the camera.'); }
+}
+async function flipCam(){
+  if(!call || !call.cam || call.cam.readyState !== 'live') return alert('Turn the camera on first.');
+  const prev = call.facing || 'user', next = prev === 'environment' ? 'user' : 'environment';
+  call.cam.stop(); // phones usually can't open two cameras at once
+  const open = f => navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: f}}});
+  try{
+    let s; try{ s = await open(next); call.facing = next; }catch(e){ s = await open(prev); }
+    call.cam = s.getVideoTracks()[0];
+    if(!call.screen){ await call.vsender.replaceTrack(call.cam); showLocal(call.cam); }
+  }catch(e){ alert('Could not switch the camera.'); }
+}
+async function toggleShare(){
+  if(!call) return;
+  if(call.screen) return stopShare();
+  try{
+    call.screen = await navigator.mediaDevices.getDisplayMedia({video: true});
+    const t = call.screen.getVideoTracks()[0];
+    await call.vsender.replaceTrack(t); showLocal(t);
+    t.onended = stopShare;
+    const b = $('#bShare'); if(b) b.textContent = 'Stop sharing';
+  }catch(e){ call.screen = null; }
+}
+async function stopShare(){
+  if(!call || !call.screen) return;
+  call.screen.getTracks().forEach(t => t.stop()); call.screen = null;
+  const cam = call.cam && call.cam.readyState === 'live' ? call.cam : null;
+  await call.vsender.replaceTrack(cam); showLocal(cam);
+  const b = $('#bShare'); if(b) b.textContent = 'Share screen';
+}
+
+async function hangUp(signal){
+  const c = call; if(!c) return;
+  if(signal) try{ await db.doc('calls/' + c.id).update({status: 'ended'}); }catch(e){}
+  endLocal(0);
+}
+function endLocal(delay){
+  const c = call; if(!c) return;
+  call = null; clearTimeout(c.timer);
+  c.unsubs.forEach(u => u());
+  [c.stream, c.screen].forEach(st => st && st.getTracks().forEach(t => t.stop()));
+  if(c.cam) c.cam.stop();
+  if(c.pc) c.pc.close();
+  setTimeout(() => { if(!call && !ringing) hideCallUI(); }, delay);
+}
+
+/* ---------- group voice rooms (everyone connects to everyone, max 6) ---------- */
+let vc = null;
+const vref = () => db.collection('groups/' + vc.gid + '/vcalls');
+
+function vTile(uid, isMe){
+  const video = el('video', {autoplay: true, playsInline: true, muted: !!isMe});
+  if(isMe) video.style.display = 'none';
+  const nm = el('div', {class: 'nm'}, '…');
+  const tile = el('div', {class: 'vtile'}, avatar(userCache[uid] || {username: '?'}, true), video, nm);
+  getUser(uid).then(u => { nm.textContent = u.username + (isMe ? ' (you)' : ''); tile.replaceChild(avatar(u, true), tile.firstChild); });
+  vc.grid.append(tile);
+  return {tile, video};
+}
+function voiceScreen(g){
+  const ui = $('#callUI'); ui.classList.remove('hidden');
+  vc.grid = el('div', {class: 'vgrid'});
+  const canShare = navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia;
+  ui.replaceChildren(el('div', {class: 'vbox'},
+    el('h2', {style: 'text-align:center;padding:12px'}, g.name + ' · voice room'),
+    vc.grid,
+    el('div', {class: 'vctrls'},
+      el('button', {onclick: e => { const ts = vc.stream.getAudioTracks(), on = ts.some(t => t.enabled); ts.forEach(t => t.enabled = !on); e.target.textContent = on ? 'Unmute' : 'Mute'; }}, 'Mute'),
+      el('button', {onclick: e => vCam(e.target)}, 'Camera'),
+      navigator.maxTouchPoints > 0 ? el('button', {onclick: () => vFlip()}, 'Flip camera') : '',
+      canShare ? el('button', {id: 'vShare', onclick: () => vShare()}, 'Share screen') : '',
+      el('button', {class: 'primary', style: 'background:var(--bad)', onclick: () => leaveVoice()}, 'Leave'))));
+}
+async function joinVoice(g){
+  if(call || ringing || vc) return alert('You are already in a call.');
+  vc = {gid: g.id, sid: Math.random().toString(36).slice(2), peers: {}, offers: {}, presence: {}, docs: [], unsubs: [], vtrack: null, cam: null, screen: null};
+  voiceScreen(g);
+  try{
+    await loadIce();
+    vc.stream = await navigator.mediaDevices.getUserMedia({audio: true});
+    const pres = db.collection('groups/' + g.id + '/voice');
+    const fresh = d => !d.at || Date.now() - d.at.toMillis() < 90000;
+    const others = (await pres.get()).docs.filter(d => d.id !== me.uid && fresh(d.data()));
+    if(others.length >= 5){ alert('This voice room is full (6 people).'); return leaveVoice(); }
+    await pres.doc(me.uid).set({sid: vc.sid, at: TS()});
+    vc.hb = setInterval(() => { pres.doc(me.uid).update({at: TS()}).catch(() => {}); vRecalc(); }, 25000);
+    vc.me = vTile(me.uid, true);
+    vc.unsubs.push(pres.onSnapshot(s => { if(s.metadata.fromCache) return; vc.docs = s.docs; vRecalc(); }, () => {}));
+    vc.unsubs.push(vref().where('to', '==', me.uid).onSnapshot(s => { s.docs.forEach(d => vc.offers[d.data().from] = d.data()); vProcess(); }, () => {}));
+    others.forEach(d => { vc.presence[d.id] = {sid: d.data().sid}; vOffer(d.id); });
+  }catch(e){
+    alert(e && e.name === 'NotAllowedError' ? 'Allow the microphone for this site and try again.' : 'Could not join: ' + (e && e.message || e));
+    leaveVoice();
+  }
+}
+function vRecalc(){
+  if(!vc) return;
+  const pr = {};
+  vc.docs.forEach(d => { const x = d.data(); if(d.id !== me.uid && (!x.at || Date.now() - x.at.toMillis() < 90000)) pr[d.id] = {sid: x.sid}; });
+  vc.presence = pr;
+  Object.keys(vc.peers).forEach(uid => { if(!pr[uid] || pr[uid].sid !== vc.peers[uid].rsid) vDrop(uid); });
+  vProcess();
+}
+function vProcess(){
+  if(!vc) return;
+  Object.values(vc.offers).forEach(d => { const pr = vc.presence[d.from]; if(pr && pr.sid === d.sid && !vc.peers[d.from]) vAnswer(d).catch(() => vDrop(d.from)); });
+}
+function vDrop(uid){
+  const p = vc && vc.peers[uid]; if(!p) return;
+  p.unsub && p.unsub(); p.dsub && p.dsub(); p.pc.close(); p.tile.remove(); delete vc.peers[uid];
+}
+function vPeer(uid, cid, rsid){
+  const pc = new RTCPeerConnection(ICE), remote = new MediaStream(), t = vTile(uid);
+  const p = {pc, cid, rsid, tile: t.tile, queue: [], pending: [], ready: false};
+  t.video.srcObject = remote;
+  pc.ontrack = e => remote.addTrack(e.track);
+  vc.stream.getAudioTracks().forEach(tr => pc.addTrack(tr, vc.stream));
+  const cands = () => vref().doc(cid).collection('cands');
+  pc.onicecandidate = e => {
+    if(!e.candidate) return;
+    const c = JSON.stringify(e.candidate);
+    p.ready ? cands().add({from: me.uid, sid: vc.sid, c}) : p.queue.push(c);
+  };
+  p.open = () => { // call once the signalling document exists
+    p.ready = true; p.queue.splice(0).forEach(c => cands().add({from: me.uid, sid: vc.sid, c}));
+    p.unsub = cands().where('from', '==', uid).onSnapshot(s => s.docChanges().forEach(ch => {
+      if(ch.type !== 'added') return;
+      const x = ch.doc.data(); if(x.sid !== rsid) return;
+      const c = JSON.parse(x.c);
+      pc.remoteDescription ? pc.addIceCandidate(c).catch(() => {}) : p.pending.push(c);
+    }), () => {});
+  };
+  p.flush = () => p.pending.splice(0).forEach(c => pc.addIceCandidate(c).catch(() => {}));
+  vc.peers[uid] = p;
+  return p;
+}
+async function vOffer(uid){
+  const p = vPeer(uid, me.uid + '_' + uid, vc.presence[uid].sid);
+  p.vsender = p.pc.addTransceiver(vc.vtrack || 'video', {direction: 'sendrecv'}).sender;
+  await p.pc.setLocalDescription(await p.pc.createOffer());
+  await vref().doc(p.cid).set({from: me.uid, to: uid, sid: vc.sid, offer: {type: p.pc.localDescription.type, sdp: p.pc.localDescription.sdp}});
+  p.open();
+  p.dsub = vref().doc(p.cid).onSnapshot(async s => {
+    const d = s.data();
+    if(d && d.answer && d.asid === p.rsid && !p.pc.currentRemoteDescription){
+      await p.pc.setRemoteDescription(new RTCSessionDescription(d.answer)); p.flush();
+    }
+  }, () => {});
+}
+async function vAnswer(d){
+  const p = vPeer(d.from, d.from + '_' + me.uid, d.sid);
+  await p.pc.setRemoteDescription(new RTCSessionDescription(d.offer));
+  const t = p.pc.getTransceivers().find(x => x.receiver.track.kind === 'video');
+  t.direction = 'sendrecv'; p.vsender = t.sender;
+  if(vc.vtrack) await t.sender.replaceTrack(vc.vtrack);
+  await p.pc.setLocalDescription(await p.pc.createAnswer());
+  await vref().doc(p.cid).update({answer: {type: p.pc.localDescription.type, sdp: p.pc.localDescription.sdp}, asid: vc.sid});
+  p.open(); p.flush();
+}
+async function vSetVideo(track){
+  vc.vtrack = track;
+  Object.values(vc.peers).forEach(p => p.vsender && p.vsender.replaceTrack(track).catch(() => {}));
+  const v = vc.me.video;
+  if(track){ v.srcObject = new MediaStream([track]); v.style.display = 'block'; } else v.style.display = 'none';
+}
+async function vCam(btn){
+  try{
+    if(vc.cam && vc.vtrack === vc.cam){ vc.cam.stop(); vc.cam = null; await vSetVideo(null); btn.textContent = 'Camera'; return; }
+    if(vc.screen) await vStopShare();
+    const s = await navigator.mediaDevices.getUserMedia({video: true});
+    vc.cam = s.getVideoTracks()[0]; await vSetVideo(vc.cam); btn.textContent = 'Camera off';
+  }catch(e){ alert('Could not turn on the camera.'); }
+}
+async function vFlip(){
+  if(!vc || !vc.cam || vc.cam.readyState !== 'live') return alert('Turn the camera on first.');
+  const prev = vc.facing || 'user', next = prev === 'environment' ? 'user' : 'environment';
+  vc.cam.stop();
+  const open = f => navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: f}}});
+  try{
+    let s; try{ s = await open(next); vc.facing = next; }catch(e){ s = await open(prev); }
+    vc.cam = s.getVideoTracks()[0];
+    if(!vc.screen) await vSetVideo(vc.cam);
+  }catch(e){ alert('Could not switch the camera.'); }
+}
+async function vShare(){
+  if(vc.screen) return vStopShare();
+  try{
+    vc.screen = await navigator.mediaDevices.getDisplayMedia({video: true});
+    const t = vc.screen.getVideoTracks()[0]; t.onended = vStopShare;
+    await vSetVideo(t); const b = $('#vShare'); if(b) b.textContent = 'Stop sharing';
+  }catch(e){ vc.screen = null; }
+}
+async function vStopShare(){
+  if(!vc || !vc.screen) return;
+  vc.screen.getTracks().forEach(t => t.stop()); vc.screen = null;
+  await vSetVideo(vc.cam && vc.cam.readyState === 'live' ? vc.cam : null);
+  const b = $('#vShare'); if(b) b.textContent = 'Share screen';
+}
+async function leaveVoice(){
+  const v = vc; if(!v) return; vc = null;
+  clearInterval(v.hb); v.unsubs.forEach(u => u());
+  const ids = Object.values(v.peers).map(p => p.cid);
+  Object.values(v.peers).forEach(p => { p.unsub && p.unsub(); p.dsub && p.dsub(); p.pc.close(); });
+  [v.stream, v.screen].forEach(st => st && st.getTracks().forEach(t => t.stop())); if(v.cam) v.cam.stop();
+  hideCallUI();
+  try{ await db.doc('groups/' + v.gid + '/voice/' + me.uid).delete(); }catch(e){}
+  ids.forEach(id => db.doc('groups/' + v.gid + '/vcalls/' + id).delete().catch(() => {}));
+}
+window.addEventListener('beforeunload', () => { if(vc && me) db.doc('groups/' + vc.gid + '/voice/' + me.uid).delete(); });
+
+/* ---------- settings: username + profile picture ---------- */
+function openSettings(){
+  const md = $('#modal'); md.classList.remove('hidden'); md.replaceChildren();
+  const err = el('div', {class: 'err'});
+  const nameInp = el('input', {value: me.username});
+  const pic = el('div', {}, avatar(me, true));
+  const file = el('input', {type: 'file', accept: 'image/*', class: 'hidden'});
+  file.onchange = async () => {
+    const f = file.files[0]; if(!f) return;
+    err.style.color = 'var(--bad)'; err.textContent = '';
+    try{
+      const data = await resizeImage(f, 128);
+      await db.doc('users/' + me.uid).update({photo: data});
+      pic.replaceChildren(avatar({...me, photo: data}, true));
+    }catch(e){ err.textContent = 'Could not use that picture: ' + e.message; }
+  };
+  md.append(el('div', {class: 'card'},
+    el('h1', {style: 'font-size:20px'}, 'Settings'),
+    el('div', {class: 'pfrow'}, pic, el('div', {},
+      el('button', {onclick: () => file.click()}, 'Change picture'),
+      el('div', {style: 'height:6px'}),
+      el('button', {class: 'danger small', onclick: async () => { await db.doc('users/' + me.uid).update({photo: ''}); pic.replaceChildren(avatar({username: me.username}, true)); }}, 'Remove picture'))),
+    file,
+    el('label', {}, 'Username'), nameInp, err,
+    el('button', {class: 'primary', onclick: async () => {
+      err.style.color = 'var(--bad)'; err.textContent = '';
+      const n = nameInp.value.trim().toLowerCase();
+      try{
+        if(n !== me.username) await setUsername(me.uid, n, me.username);
+        err.style.color = 'var(--good)'; err.textContent = 'Saved.';
+      }catch(e){ err.textContent = e.message; }
+    }}, 'Save username'),
+    el('button', {onclick: () => md.classList.add('hidden')}, 'Close'),
+    el('button', {class: 'danger', onclick: () => { md.classList.add('hidden'); auth.signOut(); }}, 'Log out')));
+}
+$('#modal').addEventListener('mousedown', e => { if(e.target.id === 'modal') e.target.classList.add('hidden'); });
+
+function resizeImage(file, size){
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onerror = () => rej(new Error('Could not read the file.'));
+    r.onload = () => {
+      const img = new Image();
+      img.onerror = () => rej(new Error('That file is not an image.'));
+      img.onload = () => {
+        const c = document.createElement('canvas'); c.width = c.height = size;
+        const s = Math.min(img.width, img.height);
+        c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
+        res(c.toDataURL('image/jpeg', 0.85));
+      };
+      img.src = r.result;
+    };
+    r.readAsDataURL(file);
+  });
+}
+</script>
+</body>
+</html>
